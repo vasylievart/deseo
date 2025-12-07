@@ -1,0 +1,464 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  GUEST
+}
+
+enum OrderStatus {
+  PENDING
+  SUCCEEDED
+  CANCELLED
+}
+
+model User {
+  id String @id @default(cuid())
+
+  fullName      String?
+  email         String          @unique
+  emailVerified DateTime?
+  password      String?
+  role          UserRole        @default(USER)
+  cart          Cart?
+  orders        Order[]
+  consentGiven  Boolean         @default(false)
+  accounts      Account[]
+  sessions      Session[]
+  Authenticator Authenticator[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  Review    Review[]
+  Like      Like[]
+  Wishlist  Wishlist?
+}
+
+model UserSession {
+  id           Int      @id @default(autoincrement())
+  guestId      String
+  timeSpentSec Int
+  visitedAt    DateTime @default(now())
+}
+
+model CookieConsent {
+  id             Int      @id @default(autoincrement())
+  userId         String?
+  sessionId      String?
+  consentAt      DateTime @default(now())
+  consentVersion String // In case your policy updates
+}
+
+model ProductGroup {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  products Product[]
+
+  category Category[]
+}
+
+model Category {
+  id       Int          @id @default(autoincrement())
+  name     String       @unique
+  groupId  Int
+  group    ProductGroup @relation(fields: [groupId], references: [id])
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Collection {
+  id       Int       @id @default(autoincrement())
+  name     String
+  products Product[]
+}
+
+model Product {
+  id Int @id @default(autoincrement())
+
+  name            String
+  slug            String  @unique
+  metaTitle       String?
+  metaDescription String?
+  image           String
+  backgroundImage String?
+  views           Int     @default(0)
+
+  isOnSale        Boolean @default(false)
+  available       Boolean @default(true)
+  notifyWhenReady Boolean @default(false)
+
+  groupId Int
+  group   ProductGroup @relation(fields: [groupId], references: [id])
+
+  category   Category? @relation(fields: [categoryId], references: [id])
+  categoryId Int?
+
+  collectionId Int?
+  collection   Collection? @relation(fields: [collectionId], references: [id])
+
+  items         ProductItem[]
+  images        ProductImage[]
+  wishlistItems WishlistItem[]
+  likes         Like[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  Review    Review[]
+
+  @@index([categoryId])
+  @@index([collectionId])
+  @@index([available])
+  @@index([groupId])
+}
+
+model ProductItem {
+  id        Int  @id @default(autoincrement())
+  price     Int
+  salePrice Int?
+
+  available Boolean @default(true)
+
+  description String
+
+  product   Product @relation(fields: [productId], references: [id])
+  productId Int
+
+  sizes     SizeOnItem[]
+  materials MaterialOnItem[]
+  colors    ColorOnItem[]
+
+  cartItems CartItem[]
+
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  OrderItem OrderItem[]
+}
+
+model Size {
+  id       Int          @id @default(autoincrement())
+  value    Int          @unique
+  items    SizeOnItem[]
+  CartItem CartItem[]   @relation("SizeOnCartItem")
+}
+
+model Color {
+  id       Int           @id @default(autoincrement())
+  name     String        @unique
+  items    ColorOnItem[]
+  CartItem CartItem[]    @relation("ColorOnCartItem")
+}
+
+model Material {
+  id       Int              @id @default(autoincrement())
+  name     String           @unique
+  items    MaterialOnItem[]
+  CartItem CartItem[]       @relation("MaterialOnCartItem")
+}
+
+model SizeOnItem {
+  id        Int     @id @default(autoincrement())
+  sizeId    Int
+  itemId    Int
+  available Boolean @default(true)
+
+  size Size        @relation(fields: [sizeId], references: [id])
+  item ProductItem @relation(fields: [itemId], references: [id])
+
+  @@unique([sizeId, itemId])
+}
+
+model ColorOnItem {
+  id        Int     @id @default(autoincrement())
+  colorId   Int
+  itemId    Int
+  available Boolean @default(true)
+
+  color Color       @relation(fields: [colorId], references: [id])
+  item  ProductItem @relation(fields: [itemId], references: [id])
+
+  @@unique([colorId, itemId])
+}
+
+model MaterialOnItem {
+  id         Int     @id @default(autoincrement())
+  materialId Int
+  itemId     Int
+  available  Boolean @default(true)
+
+  material Material    @relation(fields: [materialId], references: [id])
+  item     ProductItem @relation(fields: [itemId], references: [id])
+
+  @@unique([materialId, itemId])
+}
+
+model ProductImage {
+  id        Int     @id @default(autoincrement())
+  url       String
+  alt       String?
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+}
+
+model Review {
+  id        Int    @id @default(autoincrement())
+  rating    Int
+  comment   String @db.Text
+  productId Int
+  userId    String
+
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+}
+
+model Cart {
+  id Int @id @unique @default(autoincrement())
+
+  user   User?   @relation(fields: [userId], references: [id])
+  userId String? @unique
+
+  items CartItem[]
+
+  token String @unique
+
+  totalAmount Int @default(0)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+}
+
+model CartItem {
+  id Int @id @unique @default(autoincrement())
+
+  cart   Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  cartId Int
+
+  productItem   ProductItem @relation(fields: [productItemId], references: [id])
+  productItemId Int
+
+  quantity Int @default(1)
+
+  color   Color? @relation("ColorOnCartItem", fields: [colorId], references: [id])
+  colorId Int?
+
+  size   Size? @relation("SizeOnCartItem", fields: [sizeId], references: [id])
+  sizeId Int?
+
+  material   Material? @relation("MaterialOnCartItem", fields: [materialId], references: [id])
+  materialId Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([cartId])
+}
+
+model Order {
+  id Int @id @default(autoincrement())
+
+  user   User?   @relation(fields: [userId], references: [id])
+  userId String?
+
+  token String @unique
+
+  totalAmount Int
+  status      OrderStatus
+  paymentId   String?
+
+  items Json
+
+  fullName        String
+  email           String
+  phone           String
+  country         String
+  city            String
+  postAddress     String
+  deliveryAddress String
+  comment         String?
+
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  deletedAt DateTime?
+  OrderItem OrderItem[]
+  Coupon    Coupon[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model OrderItem {
+  id            Int         @id @default(autoincrement())
+  order         Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId       Int
+  productItem   ProductItem @relation(fields: [productItemId], references: [id])
+  productItemId Int
+  quantity      Int
+  price         Int
+
+  createdAt DateTime @default(now())
+}
+
+model Coupon {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  discount  Float
+  createdAt DateTime  @default(now())
+  expiresAt DateTime?
+  used      Boolean   @default(false)
+
+  order   Order? @relation(fields: [orderId], references: [id])
+  orderId Int?
+
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+}
+
+model PageView {
+  id        Int      @id @default(autoincrement())
+  sessionId String
+  slug      String
+  viewCount Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@unique([sessionId, slug]) // one per session per page
+}
+
+model Like {
+  id     Int    @id @default(autoincrement())
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId Int
+
+  wishlistItem   WishlistItem[]
+  wishlistItemId Int?           @unique
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId]) // One like per user per product
+}
+
+model Wishlist {
+  id     Int    @id @default(autoincrement())
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @unique
+
+  token String? @unique
+
+  items WishlistItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WishlistItem {
+  id         Int      @id @default(autoincrement())
+  wishlist   Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
+  wishlistId Int
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+
+  like   Like? @relation(fields: [likeId], references: [id], onDelete: SetNull)
+  likeId Int?  @unique
+
+  createdAt DateTime @default(now())
+
+  @@unique([wishlistId, productId]) // Prevent duplicates
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+model Authenticator {
+  credentialID         String  @unique
+  userId               String
+  providerAccountId    String
+  credentialPublicKey  String
+  counter              Int
+  credentialDeviceType String
+  credentialBackedUp   Boolean
+  transports           String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, credentialID])
+}
+
+model Story {
+  id              Int    @id @default(autoincrement())
+  previewImageUrl String
+
+  items StoryItem[]
+
+  createdAt DateTime @default(now())
+}
+
+model StoryItem {
+  id Int @id @default(autoincrement())
+
+  storyId Int
+  story   Story @relation(fields: [storyId], references: [id])
+
+  sourceUrl String
+
+  createdAt DateTime @default(now())
+}
